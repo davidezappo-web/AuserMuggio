@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AUSER Muggiò - Gestione Trasporti</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --auser-blue: #0056a9; --auser-green: #28a745; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 10px; }
+        .header { background: var(--auser-blue); color: white; padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 15px; }
+        .card { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); border-left: 8px solid #ccc; }
+        .card.disponibile { border-left-color: var(--auser-green); }
+        .card.preso { border-left-color: var(--auser-blue); background: #e7f1ff; }
+        input, select { width: 100%; padding: 12px; margin: 5px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; box-sizing: border-box; }
+        .btn { border: none; padding: 15px; border-radius: 8px; width: 100%; font-weight: bold; cursor: pointer; font-size: 16px; margin-top: 10px; color: white; }
+        .btn-blue { background: var(--auser-blue); }
+        .btn-green { background: var(--auser-green); }
+        .hidden { display: none; }
+        .info-box { background: #f8f9fa; padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 14px; border: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2 style="margin:0">AUSER MUGGIÒ</h2>
+        <small id="status">☁️ Servizio Cloud Attivo</small>
+    </div>
+
+    <div id="login-screen" class="card">
+        <h3>Benvenuto</h3>
+        <input type="text" id="username" placeholder="Inserisci il tuo Nome e Cognome">
+        <button class="btn btn-blue" onclick="app.login()">ACCEDI ALL'APP</button>
+    </div>
+
+    <div id="main-app" class="hidden">
+        <div id="admin-panel" class="card hidden">
+            <h3 style="color:var(--auser-blue)">📝 Inserimento Ufficio</h3>
+            <input type="text" id="p_nome" placeholder="Nome e Cognome Paziente">
+            <input type="text" id="p_via" placeholder="Indirizzo (Via e Civico)">
+            <div style="display:flex; gap:10px">
+                <div style="flex:1">Ora Prelievo<input type="time" id="p_ora_p"></div>
+                <div style="flex:1">Ora Visita<input type="time" id="p_ora_v"></div>
+            </div>
+            <input type="text" id="p_luogo" placeholder="Destinazione (Ospedale/Luogo)">
+            <select id="p_mob">
+                <option value="Deambula">Deambula</option>
+                <option value="Stampelle">Stampelle</option>
+                <option value="Carrozzina Associazione">Carrozzina Associazione</option>
+                <option value="Carrozzina Propria">Carrozzina Propria</option>
+            </select>
+            <button class="btn btn-green" onclick="app.add()">PUBBLICA TRASPORTO</button>
+        </div>
+
+        <h3 style="margin-left:10px">Trasporti di Oggi</h3>
+        <div id="lista-viaggi"></div>
+    </div>
+
+    <script>
+        const firebaseConfig = { databaseURL: "https://auser-muggio-default-rtdb.europe-west1.firebasedatabase.app" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const app = {
+            user: "",
+            login() {
+                this.user = document.getElementById('username').value.trim();
+                if(this.user) {
+                    document.getElementById('login-screen').classList.add('hidden');
+                    document.getElementById('main-app').classList.remove('hidden');
+                    if(this.user.toLowerCase() === 'ufficio') document.getElementById('admin-panel').classList.remove('hidden');
+                    this.sync();
+                }
+            },
+            add() {
+                const data = {
+                    p: document.getElementById('p_nome').value,
+                    v: document.getElementById('p_via').value,
+                    op: document.getElementById('p_ora_p').value,
+                    ov: document.getElementById('p_ora_v').value,
+                    l: document.getElementById('p_luogo').value,
+                    m: document.getElementById('p_mob').value,
+                    vol: null
+                };
+                if(data.p && data.op) db.ref('trasporti').push(data);
+            },
+            sync() {
+                db.ref('trasporti').on('value', (snap) => {
+                    const list = document.getElementById('lista-viaggi');
+                    list.innerHTML = "";
+                    const data = snap.val();
+                    if(data) {
+                        Object.keys(data).reverse().forEach(id => {
+                            const v = data[id];
+                            const card = document.createElement('div');
+                            card.className = `card ${v.vol ? 'preso' : 'disponibile'}`;
+                            card.innerHTML = `
+                                <strong>${v.op} - ${v.p}</strong>
+                                <div class="info-box">
+                                    📍 ${v.v}<br>🏥 ${v.l} (Visita ore ${v.ov})<br>♿ ${v.m}
+                                </div>
+                                <b>Volontario:</b> ${v.vol ? v.vol : 'Libero'}
+                                ${!v.vol ? `<button class="btn btn-green" onclick="app.take('${id}')">PRENDI IN CARICO</button>` : ''}
+                                ${this.user.toLowerCase()==='ufficio' ? `<button onclick="app.del('${id}')" style="color:red;background:none;border:none;margin-top:10px;cursor:pointer">Elimina</button>` : ''}
+                            `;
+                            list.appendChild(card);
+                        });
+                    }
+                });
+            },
+            take(id) { db.ref('trasporti/' + id).update({ vol: this.user }); },
+            del(id) { if(confirm("Elimina?")) db.ref('trasporti/' + id).remove(); }
+        };
+    </script>
+</body>
+</html>
